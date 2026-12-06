@@ -239,6 +239,7 @@ const EVO={minigunner:{stages:[
   {lv:15,price:500,set:{name:'Juggernaut II',range:6,desc:'Juggernaut melhorado: +2 de alcance. No nível evolutivo 20 atira mais rápido e fica imune a atordoamento. Só 3 colocações por partida.'}},
   {lv:20,price:750,set:{name:'Juggernaut III',rate:.085,noStun:true,col:'#ffd23f',desc:'Juggernaut final: alcance 6, cadência altíssima e imune a atordoamento. Só 3 colocações por partida.'}}]}};
 const EVO_BASE={};
+const MW={grunt:1,runner:2,shield:3,archer:4,swarm:4,bomber:4,tank:5,blinker:5,healer:6,regen:6,leech:6,jumper:7,jammer:8,ghost:9,splitter:9};
 const limOf=d=>d.maxP||(d.evo?3:99);
 const evoProg=xp=>{let L=1,left=xp;while(L<20){const need=40+20*L;if(left<need)break;left-=need;L++}return[L,left,L>=20?0:40+20*L]};
 const evoTxt=k=>{const[L,l,n]=evoProg(P.xp[k]||0);return L>=20?'Nv 20 · MAX':'Nv '+L+' · '+Math.floor(l)+'/'+n+' XP'};
@@ -386,7 +387,7 @@ function spawn(type,r,x0){
   const hp=d.hp*M.hp*(HC?1.5:1)*(MP?1.2:1)*(1+.05*Math.max(0,S.wave-10));S.enemies.push({type,r,x:x0||W+30,hp,maxhp:hp,slowUntil:0,slowF:0,flash:0,atk:0,ph:Math.random()*6,eating:false,bars:type==='boss'?2:0,phase:1,stompT:10});
 }
 function buildWave(n){
-  const avail=Object.keys(EN).filter(k=>k!=='boss'&&!EN[k].nowave&&!(HC&&k==='ghost'&&n<=8)&&(HC||(EN[k].intro||1)<=lvi+1)&&(EN[k].from||1)<=n+LV.o);
+  const avail=Object.keys(EN).filter(k=>k!=='boss'&&!EN[k].nowave&&!(HC&&k==='ghost'&&n<=8)&&(HC||(EN[k].intro||1)<=lvi+1)&&(MW[k]||1)<=n);
   let budget=(3+n*2.7)*LV.d*M.d*.9*(HC&&n>=15?2.2+(n-15)*.3:1)*(MP?1.7:1)*(1+.07*Math.max(0,n-10));const list=[];
   while(budget>0){
     const pool=avail.filter(k=>EN[k].cost<=budget+1.5);
@@ -397,7 +398,7 @@ function buildWave(n){
   }
   const out=[];
   list.forEach((k,i)=>out.push({at:S.time+(i/list.length)*20+Math.random()*1.5,type:k}));
-  if(LV.e&&n>=2){const c=1+Math.floor(n/4);for(let i=0;i<c;i++)out.push({at:S.time+4+i*3+Math.random()*2,type:LV.e})}
+  if(LV.e&&n>=Math.max(2,MW[LV.e]||1)){const c=1+Math.floor(n/4);for(let i=0;i<c;i++)out.push({at:S.time+4+i*3+Math.random()*2,type:LV.e})}
   if(n===MAXW)for(let i=0;i<LV.b;i++)out.push({at:S.time+10+i*7,type:'boss'});
   if(LV.bw&&LV.bw.includes(n))out.push({at:S.time+12,type:'boss'});
   if(LV.sw.includes(n)){for(let i=0;i<Math.round((7+n)*.9);i++)out.push({at:S.time+22+i*.45,type:i%3?'grunt':'runner'});}
@@ -450,7 +451,7 @@ function archerTarget(e,range){
   }
   return null;
 }
-function damage(e,dmg,slow){
+function damage(e,dmg,slow,og){if(og!==undefined)e.lo=og;
   const a=EN[e.type].armor||0;
   e.hp-=Math.max(1,dmg-a);e.flash=.1;e.lastHit=S.time;
   if(slow){e.slowUntil=S.time+3;e.slowF=slow}
@@ -534,7 +535,7 @@ function update(dt){
     if(d.melee){
       const n=1+(d.gold?1:0)+(t.lvl>=3?1:0)+(t.lvl>=5?1:0);
       S.enemies.filter(e=>e.r===t.r&&e.hp>0&&e.x<=tx+rangePx&&e.x>=tx-10&&(!EN[e.type].hidden||see)).sort((a,b)=>a.x-b.x).slice(0,n).forEach(e=>{
-        damage(e,st.dmg);if(d.gold)t.hp=Math.min(st.maxHp,t.hp+st.dmg*.2);
+        damage(e,st.dmg,0,ownerG(t));if(d.gold)t.hp=Math.min(st.maxHp,t.hp+st.dmg*.2);
         S.fx.push({k:'ring',x:e.x-12,y,r:6,max:28,life:.18,t:.18,col:'#dee2e6'});
         burst(e.x-12,y,'#dee2e6',3);
       });
@@ -542,7 +543,7 @@ function update(dt){
     }
     if(d.splash){
       const sp=EN[tgt.type].spd*CELL*(HC?.8:1)*(S.time<tgt.slowUntil?1-tgt.slowF:1);
-      S.projs.push({kind:'shell',x:tx,y,x0:tx,y0:y,tx:Math.max(X0+10,tgt.x-sp*.75),ty:cyp(tgt.r),age:0,fl:.75,dmg:st.dmg,r1:d.gold?90:62});
+      S.projs.push({kind:'shell',x:tx,y,x0:tx,y0:y,tx:Math.max(X0+10,tgt.x-sp*.75),ty:cyp(tgt.r),age:0,fl:.75,dmg:st.dmg,og:ownerG(t),r1:d.gold?90:62});
     }else{
       if(d.evo)gainXp(t.type,.08);t.n=(t.n||0)+1;const cr=d.crit&&t.n%d.crit===0;S.projs.push({kind:'bullet',x:tx+30,y,r:t.r,vx:560,dmg:st.dmg*(cr?3:1),bounty:st.bounty,og:ownerG(t),slow:d.slow||0,pierce:!!d.pierce,see,maxX:tx+rangePx+30,hit:new Set(),col:d.col,big:cr||(d.base||t.type)==='rail',small:t.type==='gatling'||t.type==='minigunner'});
     }
@@ -556,7 +557,7 @@ function update(dt){
       for(const e of S.enemies){
         if(e.r!==p.r||p.hit.has(e)||e.hp<=0||(EN[e.type].hidden&&!p.see))continue;
         if(Math.abs(e.x-p.x)<18*(EN[e.type].sz||1)+6){
-          damage(e,p.dmg,p.slow);p.hit.add(e);
+          damage(e,p.dmg,p.slow,p.og);p.hit.add(e);
           if(p.bounty){S[p.og?'coins2':'coins']+=p.bounty;S.texts.push({x:e.x,y:cyp(e.r)-24,t:.9,s:'+'+p.bounty,col:'#ffc857'})}
           S.fx.push({k:'p',x:p.x,y:p.y,vx:rand(-30,30),vy:rand(-40,40),life:.25,t:.25,col:p.col,r:3});
           if(!p.pierce){p.dead=true;break}
@@ -569,7 +570,7 @@ function update(dt){
         p.dead=true;
         for(const e of S.enemies){
           const dist=Math.hypot(e.x-p.tx,cyp(e.r)-p.ty);
-          if(dist<p.r1)damage(e,p.dmg);else if(dist<p.r1*1.6)damage(e,p.dmg*.5);
+          if(dist<p.r1)damage(e,p.dmg,0,p.og);else if(dist<p.r1*1.6)damage(e,p.dmg*.5,0,p.og);
         }
         S.fx.push({k:'ring',x:p.tx,y:p.ty,r:10,max:p.r1*1.45,life:.35,t:.35,col:'#f4a261'});
         burst(p.tx,p.ty,'#f4a261',10);
@@ -641,7 +642,7 @@ function update(dt){
     }
   }
   const born=[];
-  for(const e of S.enemies)if(e.hp<=0&&!e.counted){if(e.bars===2){e.bars=1;e.hp=e.maxhp;e.phase=2;e.stompT=10;e.flash=.3;e.slowUntil=0;S.fx.push({k:'ring',x:e.x,y:cyp(e.r),r:20,max:CELL*2,life:.6,t:.6,col:'#ff7a00'});burst(e.x,cyp(e.r),'#ff7a00',30);S.banner='O chefe entrou em fúria!';S.bannerT=2;continue}e.counted=true;burst(e.x,cyp(e.r),EN[e.type].col,e.type==='boss'?30:9);if(e.type==='splitter')born.push(e)}
+  for(const e of S.enemies)if(e.hp<=0&&!e.counted){if(e.bars===2){e.bars=1;e.hp=e.maxhp;e.phase=2;e.stompT=10;e.flash=.3;e.slowUntil=0;S.fx.push({k:'ring',x:e.x,y:cyp(e.r),r:20,max:CELL*2,life:.6,t:.6,col:'#ff7a00'});burst(e.x,cyp(e.r),'#ff7a00',30);S.banner='O chefe entrou em fúria!';S.bannerT=2;continue}e.counted=true;{const kr=Math.max(1,Math.round(5*M.coin));S[e.lo?'coins2':'coins']+=kr;S.texts.push({x:e.x,y:cyp(e.r)-22,t:.8,s:'+'+kr,col:'#ffc857'})}burst(e.x,cyp(e.r),EN[e.type].col,e.type==='boss'?30:9);if(e.type==='splitter')born.push(e)}
   S.enemies=S.enemies.filter(e=>e.hp>0);
   born.forEach(e=>{spawn('mini',e.r,e.x+14);spawn('mini',e.r,e.x-4)});
 
@@ -1235,7 +1236,7 @@ function hostData(raw){
 }
 function snapshot(){
   return {t:'s',co:S.coins2,fc:S.coins,wv:S.wave,cd:S.countdown,st:S.state,c2:S.cd2,pk:S.pk,pl:S.placed2,eo:S.evoN,bn:S.banner,bt:S.bannerT,
-    tw:S.towers.map(t=>[t.type,t.r,t.c,t.lvl,t.hp,t.prog,t.flash>0?1:0,t.rec,t.stun>0?1:0,t.spent,t.mode||'dmg']),
+    tw:S.towers.map(t=>[t.type,t.r,t.c,t.lvl,t.hp,t.prog,t.flash>0?1:0,t.rec,t.stun>0?1:0,t.spent,t.mode||'dmg',t.own||'']),
     en:S.enemies.map(e=>[e.type,e.r,e.x,e.hp,e.maxhp,e.eating?1:0,e.ph,e.hop>0?e.hop:0,e.phase||1,e.bars||0,Math.max(0,e.slowUntil-S.time),e.flash>0?1:0]),
     pr:S.projs.map(p=>p.kind==='bullet'?[0,p.x,p.y,p.col,p.big?1:0,p.small?1:0]:[1,p.x,p.y,p.y0,p.ty,p.age,p.fl]),
     pu:S.pickups.map(p=>[p.x,p.y,p.val,p.life,p.age,p.sky?1:0,p.g||0]),
@@ -1251,7 +1252,7 @@ function applySnap(m){
   const sp=S.sel?[S.sel.r,S.sel.c]:null;
   S.coins=m.co;S.fcoins=m.fc;S.wave=m.wv;S.countdown=m.cd;S.state=m.st;S.cards=m.c2;S.pk=m.pk;S.placed=m.pl;S.evoN=m.eo||{};S.banner=m.bn;S.bannerT=m.bt;
   S.grid=Array.from({length:ROWS},()=>Array(COLS).fill(null));
-  S.towers=m.tw.map(a=>{const t={type:a[0],r:a[1],c:a[2],lvl:a[3],hp:a[4],prog:a[5],flash:a[6]?.1:0,rec:a[7],stun:a[8]?1:0,spent:a[9],mode:a[10]};S.grid[t.r][t.c]=t;return t});
+  S.towers=m.tw.map(a=>{const t={type:a[0],r:a[1],c:a[2],lvl:a[3],hp:a[4],prog:a[5],flash:a[6]?.1:0,rec:a[7],stun:a[8]?1:0,spent:a[9],mode:a[10],own:a[11]};S.grid[t.r][t.c]=t;return t});
   S.sel=sp?(S.grid[sp[0]][sp[1]]||null):null;
   S.enemies=m.en.map(a=>({type:a[0],r:a[1],x:a[2],hp:a[3],maxhp:a[4],eating:!!a[5],ph:a[6],hop:a[7],phase:a[8],bars:a[9],slowUntil:S.time+a[10],slowF:.5,flash:a[11]?.1:0}));
   S.projs=m.pr.map(a=>a[0]===0?{kind:'bullet',x:a[1],y:a[2],col:a[3],big:!!a[4],small:!!a[5]}:{kind:'shell',x:a[1],y:a[2],y0:a[3],ty:a[4],age:a[5],fl:a[6]});
