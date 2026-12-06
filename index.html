@@ -223,19 +223,21 @@ const TYPES={
   wall:{k:'def',name:'Barreira',cost:50,cd:10,hp:600,col:'#8d99ae',desc:'Segura os inimigos enquanto as torres atiram.'},
   amp:{k:'sup',name:'Amplificador',cost:200,cd:8,hp:80,col:'#ff6b6b',buff:'dmg',val:.35,desc:'+35% de dano nas torres ao redor.'},
   haste:{k:'sup',name:'Acelerador',cost:200,cd:8,hp:80,col:'#ffd23f',buff:'rate',val:.3,desc:'+30% de cadência ao redor, inclusive dos Geradores.'},
-  dj:{k:'sup',name:'DJ',cost:450,cd:14,hp:100,col:'#a78bfa',buff:'dj',val:0,desc:'Nível 1 não faz nada. Do nível 2 em diante, escolha o modo (dano, velocidade, desconto, alcance): o modo escolhido recebe o dobro do buff nas 8 casas ao redor e os outros recebem metade.'},
+  dj:{k:'sup',name:'DJ',cost:450,cd:14,maxP:2,hp:100,col:'#a78bfa',buff:'dj',val:0,desc:'Nível 1 não faz nada. Do nível 2 em diante, escolha o modo (dano, velocidade, desconto, alcance): o modo escolhido recebe o dobro do buff nas 8 casas ao redor e os outros recebem metade.'},
   radar:{k:'sup',name:'Radar',cost:250,cd:8,hp:80,col:'#72efdd',buff:'range',val:1.2,desc:'+1,2 casas de alcance nas torres ao redor.'}
 };
 const ORDER=['gen','wall','gladiator','shooter','sheriff','cannon','frost','gatling','amp','haste','radar','dj','rail','minigunner','gGladiator','gSheriff','gWall','gRail','gCannon'];
 const TIER_OF={gen:'early',wall:'early',gladiator:'early',shooter:'early',sheriff:'early',cannon:'mid',frost:'mid',gatling:'mid',amp:'mid',haste:'mid',radar:'end',dj:'end',rail:'end',minigunner:'end',gGladiator:'gold',gSheriff:'gold',gWall:'gold',gRail:'gold',gCannon:'gold'};
 for(const k in TYPES)TYPES[k].tier=TIER_OF[k];
 const PK_KEYS=['esp','rico','arq'];
+for(const k of ['amp','haste','radar'])TYPES[k].desc+=' Torres iguais ao redor não se acumulam: vale só a mais forte. O DJ soma com elas.';TYPES.dj.desc+=' Só 2 DJs por jogador por partida. Dois DJs não se acumulam, mas o buff do DJ soma com Amplificador, Acelerador e Radar.';
 TYPES.sheriff.desc+=' No nível 3 ganha visão noturna e enxerga vírus ocultos.';TYPES.gSheriff.desc+=' Enxerga vírus ocultos.';TYPES.radar.desc+=' Torres ao lado dele enxergam vírus ocultos.';
 const EVO={minigunner:{stages:[
   {lv:10,price:750,set:{name:'Juggernaut',cost:800,dmg:24,hp:260,col:'#ff3d6e',desc:'Juggernaut: dano muito maior que o Minigunner e preço de elite. No nível evolutivo 15 ganha +2 de alcance e no 20 atira mais rápido e fica imune a atordoamento. Só 3 colocações por partida.'}},
   {lv:15,price:500,set:{name:'Juggernaut II',range:6,desc:'Juggernaut melhorado: +2 de alcance. No nível evolutivo 20 atira mais rápido e fica imune a atordoamento. Só 3 colocações por partida.'}},
   {lv:20,price:750,set:{name:'Juggernaut III',rate:.085,noStun:true,col:'#ffd23f',desc:'Juggernaut final: alcance 6, cadência altíssima e imune a atordoamento. Só 3 colocações por partida.'}}]}};
 const EVO_BASE={};
+const limOf=d=>d.maxP||(d.evo?3:99);
 const evoProg=xp=>{let L=1,left=xp;while(L<20){const need=40+20*L;if(left<need)break;left-=need;L++}return[L,left,L>=20?0:40+20*L]};
 const evoTxt=k=>{const[L,l,n]=evoProg(P.xp[k]||0);return L>=20?'Nv 20 · MAX':'Nv '+L+' · '+Math.floor(l)+'/'+n+' XP'};
 function applyEvos(base){
@@ -317,18 +319,19 @@ const DJM={dmg:{n:'Dano',col:'#ff6b6b',min:2,b:.10,i:.03},rate:{n:'Velocidade',c
 const DJK=['dmg','rate','disc','range'];
 const djOn=(t,k)=>t.lvl>=DJM[k].min;
 const djVal=(t,k)=>{if(!djOn(t,k))return 0;const m=DJM[k],v=m.b+m.i*(t.lvl-m.min);return v*((t.mode||'dmg')===k?2:.5)};
-const djDisc=t=>{let v=0;for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){if(!dr&&!dc)continue;const row=S.grid[t.r+dr],n=row&&row[t.c+dc];if(n&&n.type==='dj'&&!(n.stun>0))v+=djVal(n,'disc')}return Math.min(.5,v)};
+const djDisc=t=>{let v=0;for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){if(!dr&&!dc)continue;const row=S.grid[t.r+dr],n=row&&row[t.c+dc];if(n&&n.type==='dj'&&!(n.stun>0))v=Math.max(v,djVal(n,'disc'))}return Math.min(.5,v)};
 const supVal=t=>{const d=TYPES[t.type];return d.val+(d.buff==='range'?.3:.12)*(t.lvl-1)};
 function stats(t){
-  const d=TYPES[t.type],L=t.lvl-1;let dm=1,rm=1,ra=0;const F=L>=4,G=d.k==='eco';const A=S.pk.arq&&t.c<ARQC;const B=d.gold&&(!d.goldLate||t.lvl>=4);
+  const d=TYPES[t.type],L=t.lvl-1;let dm=1,rm=1,ra=0,bd=0,br=0,bg=0,jd=0,jr=0,jg=0;const F=L>=4,G=d.k==='eco';const A=S.pk.arq&&t.c<ARQC;const B=d.gold&&(!d.goldLate||t.lvl>=4);
   for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
     if(!dr&&!dc)continue;
     const row=S.grid[t.r+dr];const n=row&&row[t.c+dc];
     if(!n||n.stun>0)continue;const nd=TYPES[n.type];if(nd.k!=='sup')continue;
-    if(nd.buff==='dj'){dm+=djVal(n,'dmg');rm+=djVal(n,'rate');ra+=djVal(n,'range');continue}
+    if(nd.buff==='dj'){jd=Math.max(jd,djVal(n,'dmg'));jr=Math.max(jr,djVal(n,'rate'));jg=Math.max(jg,djVal(n,'range'));continue}
     const v=supVal(n);
-    if(nd.buff==='dmg')dm+=v;else if(nd.buff==='rate')rm+=v;else ra+=v;
+    if(nd.buff==='dmg')bd=Math.max(bd,v);else if(nd.buff==='rate')br=Math.max(br,v);else bg=Math.max(bg,v);
   }
+  dm+=bd+jd;rm+=br+jr;ra+=bg+jg;
   return{dmg:(d.dmg||0)*(1+.35*L)*(F?1.4:1)*dm*(A&&d.dmg?1.2:1)*(B?1.25:1),interval:(d.rate||1)/((1+(G?.1:.2)*L)*(F&&!G?1.25:1)*rm*(A&&(d.dmg||G)?1.2:1)*(B?1.15:1)),range:(d.range||0)+ra+(A&&d.range?1:0)+(B&&d.range&&!d.melee?.5:0),yield:(d.yield||0)*(1+(G?.25:.4)*L)*M.coin+(S.pk.rico&&G&&t.lvl===3?10:0),bounty:d.bounty?Math.max(1,Math.round((d.bountyT?d.bountyT[L]:d.bounty*(1+.35*L)*(F?1.2:1))*M.coin))+(S.pk.rico&&t.lvl===3?10:0):0,maxHp:d.hp*(1+.4*L)*(F?1.3:1)*(B?1.3:1)};
 }
 const upCost=t=>Math.round(baseCost(t.type)*[.7,1.2,1.7,3.2][t.lvl-1]*(1-djDisc(t))/5)*5;
@@ -336,9 +339,9 @@ const upCost=t=>Math.round(baseCost(t.type)*[.7,1.2,1.7,3.2][t.lvl-1]*(1-djDisc(
 /* ---------- torres ---------- */
 function place(type,r,c,pl){
   const d=TYPES[type];
-  if(d.evo&&(S.evoN[type]||0)>=3)return false;const cost=costOf(type),cdm=pl?S.cd2:S.cards;if(S.grid[r][c]||S.coins<cost||cdm[type]>0)return false;if(GUEST){cdm[type]=d.cd;S.coins-=cost;NETsend({t:'place',k:type,r,c});return true}if(pl&&!(S.decks&&S.decks[1].includes(type)))return false;
-  S.coins-=cost;cdm[type]=d.cd;S.placed++;if(d.evo)S.evoN[type]=(S.evoN[type]||0)+1;
-  const t={type,r,c,lvl:1,mode:'dmg',hp:d.hp,cd:.4,prog:type==='gen'?3:0,flash:0,rec:0,spent:cost};
+  const lk=(GUEST||pl)?type+'#':type;if(limOf(d)<99&&(S.evoN[lk]||0)>=limOf(d))return false;const cost=costOf(type),cdm=pl?S.cd2:S.cards;if(S.grid[r][c]||S.coins<cost||cdm[type]>0)return false;if(GUEST){cdm[type]=d.cd;S.coins-=cost;NETsend({t:'place',k:type,r,c});return true}if(pl&&!(S.decks&&S.decks[1].includes(type)))return false;
+  S.coins-=cost;cdm[type]=d.cd;S.placed++;if(limOf(d)<99)S.evoN[lk]=(S.evoN[lk]||0)+1;
+  const t={type,r,c,own:lk,lvl:1,mode:'dmg',hp:d.hp,cd:.4,prog:type==='gen'?3:0,flash:0,rec:0,spent:cost};
   S.grid[r][c]=t;S.towers.push(t);
   S.fx.push({k:'ring',x:cxp(c),y:cyp(r),r:10,max:44,life:.35,t:.35,col:d.col});
   return true;
@@ -364,7 +367,7 @@ function upgrade(t){
   S.fx.push({k:'ring',x:cxp(t.c),y:cyp(t.r),r:10,max:50,life:.4,t:.4,col:'#ffffff'});
 }
 function sell(t){
-  if(!t)return;if(GUEST){NETsend({t:'sell',r:t.r,c:t.c});S.sel=null;return}t.sold=true;S.coins+=Math.floor(t.spent*M.sell);
+  if(!t)return;if(GUEST){NETsend({t:'sell',r:t.r,c:t.c});S.sel=null;return}t.sold=true;if(t.own&&S.evoN[t.own]>0)S.evoN[t.own]--;S.coins+=Math.floor(t.spent*M.sell);
   S.texts.push({x:cxp(t.c),y:cyp(t.r),t:1,s:'+'+Math.floor(t.spent*M.sell),col:'#ffc857'});
   removeTower(t);
 }
@@ -377,11 +380,11 @@ function burst(x,y,col,n){
 function spawn(type,r,x0){
   if(type==='swarm'){for(let i=0;i<4;i++)spawn('bug',r,(x0||W+30)+i*26);return}
   const d=EN[type];
-  const hp=d.hp*M.hp*(HC?1.5:1)*(MP?1.2:1);S.enemies.push({type,r,x:x0||W+30,hp,maxhp:hp,slowUntil:0,slowF:0,flash:0,atk:0,ph:Math.random()*6,eating:false,bars:type==='boss'?2:0,phase:1,stompT:10});
+  const hp=d.hp*M.hp*(HC?1.5:1)*(MP?1.2:1)*(1+.05*Math.max(0,S.wave-10));S.enemies.push({type,r,x:x0||W+30,hp,maxhp:hp,slowUntil:0,slowF:0,flash:0,atk:0,ph:Math.random()*6,eating:false,bars:type==='boss'?2:0,phase:1,stompT:10});
 }
 function buildWave(n){
   const avail=Object.keys(EN).filter(k=>k!=='boss'&&!EN[k].nowave&&(HC||(EN[k].intro||1)<=lvi+1)&&(EN[k].from||1)<=n+LV.o);
-  let budget=(3+n*2.7)*LV.d*M.d*.9*(HC&&n>=15?2.2+(n-15)*.3:1)*(MP?1.7:1);const list=[];
+  let budget=(3+n*2.7)*LV.d*M.d*.9*(HC&&n>=15?2.2+(n-15)*.3:1)*(MP?1.7:1)*(1+.07*Math.max(0,n-10));const list=[];
   while(budget>0){
     const pool=avail.filter(k=>EN[k].cost<=budget+1.5);
     const ws=pool.map(k=>1/Math.pow(EN[k].cost,.7));
@@ -600,7 +603,7 @@ function update(dt){
     if(e.type==='regen'&&e.hp<e.maxhp&&S.time>(e.lastHit||0)+1.5)e.hp=Math.min(e.maxhp,e.hp+e.maxhp*.04*dt);
     if(e.type==='jammer'){e.jt=(e.jt==null?5:e.jt)-dt;if(e.jt<=0){e.jt=7;jam(e)}}
     if(e.type==='blinker'){e.bt=(e.bt==null?3:e.bt)-dt;if(e.bt<=0){e.bt=4.5;e.hop=.35;S.fx.push({k:'ring',x:e.x,y:cyp(e.r),r:8,max:40,life:.3,t:.3,col:d.col});e.x=Math.max(X0+hw+8,e.x-CELL*1.7)}}
-    const dmgM=HC?1.3:1;const sp=d.spd*CELL*(HC?.8:1)*(e.type==='boss'?(e.phase===2?1.8:.8):1)*(S.time<e.slowUntil?1-e.slowF:1);
+    const dmgM=(HC?1.3:1)*(1+.02*Math.max(0,S.wave-10));const sp=d.spd*CELL*(HC?.8:1)*(e.type==='boss'?(e.phase===2?1.8:.8):1)*(S.time<e.slowUntil?1-e.slowF:1);
     e.eating=false;
     let target=null;
     if(d.ranged){
@@ -913,7 +916,7 @@ function guide(){$('#guide').innerHTML=DECK.map(k=>{const d=TYPES[k];return '<dt
 function pickCard(k){
   if(S.state!=='play')return;
   if(S.selCard===k){S.selCard=null;return}
-  if(S.cards[k]>0||S.coins<costOf(k)||(TYPES[k].evo&&(S.evoN[k]||0)>=3))return;
+  if(S.cards[k]>0||S.coins<costOf(k)||(limOf(TYPES[k])<99&&(S.evoN[GUEST?k+'#':k]||0)>=limOf(TYPES[k])))return;
   S.selCard=k;S.sel=null;
 }
 function pos(ev){const r=cv.getBoundingClientRect();return{x:(ev.clientX-r.left)*W/r.width,y:(ev.clientY-r.top)*H/r.height}}
@@ -1003,12 +1006,12 @@ function hud(dt){
   if(S.coins!==lastCoins){$('#credits').textContent=S.coins;lastCoins=S.coins}
   for(const k of DECK){
     const R=cardRefs[k],d=TYPES[k];if(!R)continue;
-    const cc=costOf(k),left=d.evo?3-(S.evoN[k]||0):null,off=S.coins<cc||S.cards[k]>0||(left!==null&&left<=0),sel=S.selCard===k,h=Math.round(S.cards[k]/d.cd*100);
+    const cc=costOf(k),left=limOf(d)<99?limOf(d)-(S.evoN[GUEST?k+'#':k]||0):null,off=S.coins<cc||S.cards[k]>0||(left!==null&&left<=0),sel=S.selCard===k,h=Math.round(S.cards[k]/d.cd*100);
     if(R.off!==off){R.el.classList.toggle('off',off);R.off=off}
     if(R.sel!==sel){R.el.classList.toggle('sel',sel);R.sel=sel}
     if(R.h!==h){R.cdv.style.height=h+'%';R.h=h}
     if(R.c!==cc){R.cn.textContent=cc;R.c=cc}
-    if(R.left!==left){R.nmEl.textContent=d.name+(left!==null?' ('+left+'/3)':'');R.left=left}
+    if(R.left!==left){R.nmEl.textContent=d.name+(left!==null?' ('+left+'/'+limOf(d)+')':'');R.left=left}
   }
   const wt=S.wave===0?'Preparação':'Onda '+S.wave+' de '+MAXW;
   $('#waveTxt').textContent=wt;
