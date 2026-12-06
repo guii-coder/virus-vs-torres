@@ -472,13 +472,14 @@ function mpReward(l,m){
   const bit=MODES[m]?MODES[m].bit:0;if(!bit||((P.mp[l]|0)&bit))return 0;
   const r=FW[m]*2;P.mp[l]=(P.mp[l]|0)|bit;P.gold+=r;saveAll();return r;
 }
-function hcLose(){if(!HC)return '';const r=5*S.wave;P.gold+=r;saveAll();return ' Hardcore: +'+r+' moedas ('+S.wave+' rodadas).'}
+function hcLose(){if(!HC)return '';const r=5*S.wave;P.gold+=r;saveAll();if(MP&&HOST)NETsend({t:'rw',g:Math.min(300,r)});return ' Hardcore: +'+r+' moedas ('+S.wave+' rodadas).'}
 function lose(){
   S.state='over';DECK.filter(k=>TYPES[k]&&TYPES[k].evo).forEach(k=>gainXp(k,20));saveAll();
   showOv('Núcleo comprometido','Os vírus chegaram ao fim do circuito na onda '+S.wave+' de '+MAXW+'.'+hcLose(),'Jogar de novo',()=>{reset();S.state='play';hideOv()},true);
 }
 function win(){
   S.state='over';
+  if(MP&&HC){P.gold+=300;saveAll();NETsend({t:'rw',g:300});showOv('Hardcore em dupla concluído','As 20 rodadas foram contidas. Recompensa: +300 moedas.','Jogar de novo',()=>{reset();S.state='play';hideOv()},true);return}
   if(MP){const rw=mpReward(lvi,mode);showOv('Vitória em dupla!','As '+MAXW+' ondas foram contidas. '+(rw?'Recompensa: +'+rw+' moedas.':'Você já recebeu a recompensa desta fase e dificuldade em dupla.'),'Jogar de novo',()=>{reset();S.state='play';hideOv()},true);NETsend({t:'win',lvi,mode});return}
   DECK.filter(k=>TYPES[k]&&TYPES[k].evo).forEach(k=>gainXp(k,HC?150:60));
   if(HC){P.gold+=300;saveAll();showOv('Hardcore concluído','As 20 rodadas foram contidas. Recompensa: +300 moedas.','Jogar de novo',()=>{reset();S.state='play';hideOv()},true);return}
@@ -1174,11 +1175,11 @@ function mpLeave(){const n=NET;NET=null;MP=false;GUEST=false;HOST=false;MPD2=[];
 const rcode=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<5;i++)c+=a[Math.floor(Math.random()*a.length)];return c};
 const rnd=(k,v)=>typeof v==='number'?Math.round(v*100)/100:v;
 const mpRefresh=()=>{if(curMenu==='mp'&&!mEl.hidden)mpScr()};
-function mpCfgSend(){if(NET&&NET.role==='host')NETsend({t:'cfg',lvi:NET.cfg.lvi,mode:NET.cfg.mode})}
+function mpCfgSend(){if(NET&&NET.role==='host')NETsend({t:'cfg',lvi:NET.cfg.lvi,mode:NET.cfg.mode,hc:NET.cfg.hc?1:0})}
 function mpCreate(){
   if(!window.Peer){mpMsg='Não foi possível carregar o PeerJS. Verifique sua conexão com a internet.';mpScr();return}
   mpLeave();prepDeck();
-  const code=rcode(),peer=new Peer('cv9duo-'+code,{debug:0}),me={role:'host',code,peer,conn:null,connected:false,ready:false,open:false,guestDeck:[],cfg:{lvi:0,mode:'medium'}};
+  const code=rcode(),peer=new Peer('cv9duo-'+code,{debug:0}),me={role:'host',code,peer,conn:null,connected:false,ready:false,open:false,guestDeck:[],cfg:{lvi:0,mode:'medium',hc:false}};
   NET=me;mpMsg='Criando sala...';mpScr();
   peer.on('open',()=>{if(NET!==me)return;me.open=true;mpMsg='';mpRefresh()});
   peer.on('error',err=>{if(NET!==me)return;if(err.type==='unavailable-id'){mpCreate();return}mpMsg='Erro de conexão: '+err.type;mpLeave();mpRefresh()});
@@ -1262,13 +1263,13 @@ function guestLocal(dt){
   for(const p of S.pickups)p.age+=dt;
 }
 function gOv(T,Pp){$('#ovT').textContent=T;$('#ovP').textContent=Pp;$('#ovB').hidden=true;$('#ov').hidden=false;$('#ovM').hidden=false;$('#ovM').textContent='Sair'}
-function gStart(l,m){
-  MP=true;GUEST=true;HOST=false;HC=false;
-  lvi=l;mode=MODES[m]?m:'medium';M=MODES[mode];LV=LEVELS[lvi];MAXW=LV.w;lastCoins=-1;
+function gStart(l,m,hc){
+  MP=true;GUEST=true;HOST=false;HC=!!hc;
+  lvi=l;mode=MODES[m]?m:'medium';M=HC?HCM:MODES[mode];LV=HC?HCLV:LEVELS[lvi];MAXW=LV.w;lastCoins=-1;
   DECK=DECK.filter(towerOk);if(!DECK.length)DECK=ORDER.filter(towerOk).slice(0,6);
   DECK.sort((a,b)=>ORDER.indexOf(a)-ORDER.indexOf(b));
   mEl.hidden=true;$('#game').hidden=false;
-  $('#brandSub').textContent='Duo · Fase '+(lvi+1)+' · '+M.n;
+  $('#brandSub').textContent=HC?'Duo · Modo Hardcore':'Duo · Fase '+(lvi+1)+' · '+M.n;
   reset();S.state='ready';buildCards();guide();
   $('#speedBtn').hidden=true;$('#pauseBtn').hidden=false;$('#pauseBtn').textContent='Sair';
   try{const o=screen.orientation;if(o&&o.lock)o.lock('landscape').catch(()=>{})}catch(err){}
@@ -1276,8 +1277,9 @@ function gStart(l,m){
 function guestData(raw){
   let m;try{m=typeof raw==='string'?JSON.parse(raw):raw}catch(e){return}
   if(!m||!NET)return;
-  if(m.t==='cfg'){if(MODES[m.mode]&&LEVELS[m.lvi]){NET.cfg={lvi:m.lvi,mode:m.mode};mpRefresh()}}
-  else if(m.t==='start'){if(LEVELS[m.lvi])gStart(m.lvi,m.mode)}
+  if(m.t==='cfg'){if(MODES[m.mode]&&LEVELS[m.lvi]){NET.cfg={lvi:m.lvi,mode:m.mode,hc:!!m.hc};mpRefresh()}}
+  else if(m.t==='start'){if(LEVELS[m.lvi])gStart(m.lvi,m.mode,m.hc)}
+  else if(m.t==='rw'){if(GUEST&&isFinite(m.g)&&m.g>0&&m.g<=300){P.gold+=Math.floor(m.g);saveAll()}}
   else if(m.t==='s'){if(GUEST)applySnap(m)}
   else if(m.t==='ov'){if(GUEST)gOv(m.T,m.P)}
   else if(m.t==='hov'){if(GUEST)$('#ov').hidden=true}
@@ -1292,7 +1294,7 @@ function deckGrid(act){
 function mpScr(){applyEvos(true);
   if(!NET){
     mEl.innerHTML='<div class="brand">Multiplayer<small>Jogue em dupla pela internet</small></div>'+
-      '<div class="panel"><p class="hint">Um jogador cria a sala e passa o código ao amigo, que entra com ele. Vocês jogam a mesma partida: cada um coloca torres onde quiser, com créditos compartilhados e as próprias cartas. Em dupla, os vírus vêm em maior número e mais fortes. Partidas em dupla não liberam torres nem fases, mas dão moedas: o dobro da recompensa das fases, na primeira vitória em dupla de cada fase e dificuldade.</p></div>'+
+      '<div class="panel"><p class="hint">Um jogador cria a sala e passa o código ao amigo, que entra com ele. Vocês jogam a mesma partida: cada um coloca torres onde quiser, com créditos compartilhados e as próprias cartas. Em dupla, os vírus vêm em maior número e mais fortes. Em dupla você também ganha moedas: o dobro da recompensa das fases na primeira vitória de cada fase e dificuldade, e as mesmas moedas do Hardcore no modo Hardcore. Partidas em dupla não liberam torres nem fases.</p></div>'+
       '<div class="btns"><button class="btn primary" data-a="mcreate">Criar sala</button></div>'+
       '<div class="btns"><input id="mjc" maxlength="5" placeholder="CÓDIGO" aria-label="Código da sala" autocomplete="off" style="background:#0e1124;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:600 16px var(--head);letter-spacing:.2em;text-transform:uppercase;width:150px"><button class="btn" data-a="mjoin">Entrar na sala</button></div>'+
       '<p class="hint">'+mpMsg+'</p><div class="btns"><button class="btn" data-a="home">Voltar</button></div>';
@@ -1303,12 +1305,14 @@ function mpScr(){applyEvos(true);
   if(host){
     h+='<div class="panel"><p class="stat" style="font-size:24px;letter-spacing:.25em">'+NET.code+'</p><p class="hint">'+
       (!NET.open?'Criando sala...':NET.connected?(NET.ready?'Amigo conectado e pronto.':'Amigo conectado. Aguardando ele ficar pronto.'):'Passe este código ao seu amigo e aguarde ele entrar.')+'</p></div>'+
+      '<h3 class="tg">Modo</h3><div class="seg"><button type="button" class="seg-b'+(!cfg.hc?' on medium':'')+'" data-a="mhc" data-v="0">Fases</button><button type="button" class="seg-b'+(cfg.hc?' on medium':'')+'" data-a="mhc" data-v="1">Hardcore</button></div>'+
+      (cfg.hc?'<div class="panel"><p class="hint">'+HC_TXT+' Em dupla, os vírus vêm em maior número e mais fortes.</p><p class="stat">Vitória: +300 moedas para cada um · Derrota: +5 moedas por rodada alcançada</p></div>':
       '<h3 class="tg">Fase<span>Só as fases que você liberou</span></h3><div class="lv-grid">'+
       LEVELS.map((l,i)=>lvOk(i)?'<button type="button" class="btn lvb" data-a="mlv" data-i="'+i+'" style="'+(cfg.lvi===i?'border-color:var(--cyan);background:var(--panel2)':'')+'"><b>Fase '+(i+1)+'</b><span>'+l.n+'</span><small>'+l.w+' ondas</small></button>':'').join('')+'</div>'+
-      '<h3 class="tg">Dificuldade</h3><div class="seg">'+MODE_KEYS.map(k=>'<button type="button" class="seg-b '+k+(cfg.mode===k?' on':'')+'" data-a="mmode" data-m="'+k+'">'+MODES[k].n+'</button>').join('')+'</div>'+
-      perkRow()+'<p class="hint">Os perks equipados pelo anfitrião valem para os dois. Primeira vitória em dupla nesta fase e dificuldade: +'+FW[cfg.mode]*2+' moedas para cada um.</p>';
+      '<h3 class="tg">Dificuldade</h3><div class="seg">'+MODE_KEYS.map(k=>'<button type="button" class="seg-b '+k+(cfg.mode===k?' on':'')+'" data-a="mmode" data-m="'+k+'">'+MODES[k].n+'</button>').join('')+'</div>')+
+      perkRow()+'<p class="hint">Os perks equipados pelo anfitrião valem para os dois.'+(cfg.hc?'':' Primeira vitória em dupla nesta fase e dificuldade: +'+FW[cfg.mode]*2+' moedas para cada um.')+'</p>';
   }else{
-    h+='<div class="panel"><p class="hint">'+(NET.connected?'Conectado à sala. O anfitrião escolhe a fase: <b>Fase '+(cfg.lvi+1)+' · '+LEVELS[cfg.lvi].n+' ('+MODES[cfg.mode].n+')</b>.':(mpMsg||'Conectando...'))+'</p></div>';
+    h+='<div class="panel"><p class="hint">'+(NET.connected?'Conectado à sala. O anfitrião escolhe o modo: <b>'+(cfg.hc?'Hardcore':'Fase '+(cfg.lvi+1)+' · '+LEVELS[cfg.lvi].n+' ('+MODES[cfg.mode].n+')')+'</b>.':(mpMsg||'Conectando...'))+'</p></div>';
   }
   h+=deckGrid('mtg');
   h+='<div class="btns"><button class="btn" data-a="mleave">Sair da sala</button>'+
@@ -1328,7 +1332,7 @@ function go(){
   M=HC?HCM:MODES[mode];LV=HC?HCLV:LEVELS[lvi];MAXW=LV.w;lastCoins=-1;
   mEl.hidden=true;$('#game').hidden=false;
   $('#brandSub').textContent=(MP?'Duo · ':'')+(HC?'Modo Hardcore':'Fase '+(lvi+1)+' · '+M.n);
-  reset();buildCards();guide();$('#speedBtn').hidden=false;$('#pauseBtn').hidden=false;$('#pauseBtn').textContent='Pausar';if(MP&&HOST)NETsend({t:'start',lvi,mode});
+  reset();buildCards();guide();$('#speedBtn').hidden=false;$('#pauseBtn').hidden=false;$('#pauseBtn').textContent='Pausar';if(MP&&HOST)NETsend({t:'start',lvi,mode,hc:HC?1:0});
   try{const o=screen.orientation;if(o&&o.lock)o.lock('landscape').catch(()=>{})}catch(err){}
   showOv(HC?'Modo Hardcore':'Fase '+(lvi+1)+': '+LV.n+' ('+M.n+')',LV.t+' '+LV.w+' ondas.'+(LV.e?' Novo vírus: '+EN[LV.e].n+', '+EN[LV.e].d:''),'Começar',()=>{S.state='play';hideOv()},true);
 }
@@ -1346,10 +1350,11 @@ mEl.onclick=async e=>{
   else if(a==='mcreate')mpCreate();
   else if(a==='mjoin')mpJoin(mEl.querySelector('#mjc').value);
   else if(a==='mlv'){if(NET&&NET.role==='host'){NET.cfg.lvi=+b.dataset.i;mpCfgSend();mpScr()}}
+  else if(a==='mhc'){if(NET&&NET.role==='host'){NET.cfg.hc=b.dataset.v==='1';mpCfgSend();mpScr()}}
   else if(a==='mmode'){if(NET&&NET.role==='host'){NET.cfg.mode=b.dataset.m;mpCfgSend();mpScr()}}
   else if(a==='mtg'){const k=b.dataset.k,i=DECK.indexOf(k);if(i>=0)DECK.splice(i,1);else if(DECK.length<6)DECK.push(k);if(NET&&NET.role==='guest'&&NET.readyLocal){NET.readyLocal=false;NETsend({t:'unready'})}mpScr()}
   else if(a==='mrdy'){if(NET&&NET.role==='guest'&&NET.connected&&DECK.length){NET.readyLocal=!NET.readyLocal;NETsend(NET.readyLocal?{t:'ready',deck:DECK.slice()}:{t:'unready'});mpScr()}}
-  else if(a==='mstart'){if(NET&&NET.role==='host'&&NET.connected&&NET.ready&&DECK.length){MPD2=NET.guestDeck.slice();MP=true;HOST=true;GUEST=false;HC=false;lvi=NET.cfg.lvi;mode=NET.cfg.mode;go()}}
+  else if(a==='mstart'){if(NET&&NET.role==='host'&&NET.connected&&NET.ready&&DECK.length){MPD2=NET.guestDeck.slice();MP=true;HOST=true;GUEST=false;HC=!!NET.cfg.hc;lvi=NET.cfg.lvi;mode=NET.cfg.mode;go()}}
   else if(a==='mleave'){mpLeave();mpMsg='';menu('mp')}
   else if(a==='evs'){const k=b.dataset.k,sg=+b.dataset.s;if(EVO[k]&&sg>=0&&sg<=(P.eu[k]||0)){P.es[k]=sg;applyEvos(false);if(curMenu==='deck')deckScr();else shopScr();saveAll()}}
   else if(a==='evb'){const k=b.dataset.k,sg=+b.dataset.s,st=EVO[k]&&EVO[k].stages[sg-1];if(st&&(P.eu[k]||0)===sg-1&&evoProg(P.xp[k]||0)[0]>=st.lv&&P.gold>=st.price){P.gold-=st.price;P.eu[k]=sg;P.es[k]=sg;applyEvos(false);shopScr();shopMsg=FORMN[sg]+' liberado e equipado. '+await saveAll();shopScr()}}
