@@ -73,7 +73,35 @@ button{font:inherit}
 details summary{cursor:pointer;font:700 15px var(--head);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .tip{margin:10px 0 0;font-size:13px;color:var(--muted)}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+.hm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:22px;align-items:center}
+.hm-l{display:flex;flex-direction:column;gap:16px}
+.hm-l .btn{font-size:22px;padding:20px 14px;letter-spacing:.14em;text-transform:uppercase;text-align:center;border-width:2px;border-radius:10px}
+.hm-r{display:flex;justify-content:center}
+#hmCv{width:100%;max-width:340px;aspect-ratio:1;border-radius:50%;display:block}
+@media (max-width:520px){.hm{grid-template-columns:1fr}.hm-r{order:-1}}
+.pl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pc{--c:#4cc9f0;position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:200px;padding:22px;border-radius:16px;border:2px solid var(--c);background:linear-gradient(155deg,color-mix(in srgb,var(--c) 24%,#151a3a),#10142c 70%);color:var(--fg);text-align:left;cursor:pointer;overflow:hidden;transition:transform .15s,box-shadow .15s}
+.pc:hover{transform:translateY(-3px);box-shadow:0 8px 26px color-mix(in srgb,var(--c) 30%,transparent)}
+.pc:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.pc .ic{width:46px;height:46px;color:var(--c)}
+.pc b{font:700 22px var(--head);letter-spacing:.06em;color:var(--c)}
+.pc p{margin:0;font-size:14px;line-height:1.45;color:#c4c9e6;max-width:30ch}
+.pc .chip2{margin-top:auto;font:600 12px var(--head);letter-spacing:.06em;text-transform:uppercase;padding:5px 10px;border-radius:999px;border:1px solid var(--c);color:var(--c);background:#0b0e20aa}
+.pc .bg{position:absolute;right:-18px;bottom:-22px;width:150px;height:150px;color:var(--c);opacity:.13;pointer-events:none}
+.pl-top{display:flex;flex-wrap:wrap;gap:10px}
+@media (max-width:560px){.pl-grid{grid-template-columns:1fr}.pc{min-height:150px}}
+@media (orientation:landscape) and (max-height:520px){.pc{min-height:130px;padding:16px}.pc p{display:none}}
 .menu{max-width:760px;gap:16px;padding-top:5vh}.menu .brand{font-size:26px}
+.menu.wide{max-width:1280px;gap:28px;padding-inline:clamp(8px,3vw,48px);padding-top:4vh}
+.menu.wide .brand{font-size:30px}
+.menu.wide .hm{grid-template-columns:minmax(0,440px) minmax(0,420px);justify-content:space-between;gap:48px;padding-block:8px}
+.menu.wide .hm-l{gap:22px}
+.menu.wide .hm-l .btn{padding:26px 16px;font-size:24px}
+.menu.wide #hmCv{max-width:420px}
+.menu.wide .pl-grid{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:22px}
+.menu.wide .pc{min-height:260px;padding:26px}
+@media (max-width:560px){.menu.wide .hm{grid-template-columns:1fr;gap:20px}.menu.wide .pc{min-height:150px}.menu.wide{gap:18px}}
+@media (orientation:landscape) and (max-height:520px){.menu.wide .pc{min-height:130px;padding:16px}.menu.wide .hm-l .btn{padding:16px}.menu.wide{gap:16px}}
 .lv-grid,.dk-grid{display:grid;gap:10px}
 .lv-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
 .dk-grid{grid-template-columns:repeat(auto-fill,minmax(165px,1fr))}
@@ -1098,12 +1126,67 @@ const stat=()=>'Fases concluídas '+P.done.filter(x=>x>0).length+' de '+LEVELS.l
 const code=()=>btoa(JSON.stringify({done:P.done,deck:P.deck,mode:P.mode,gold:P.gold,perks:P.perks,eq:P.eq,tw:P.tw,gt:P.gt,xp:P.xp,eu:P.eu,es:P.es,mp:P.mp}));
 function homeScr(){
   mEl.innerHTML='<div class="brand">CIRCUITO 9<small>Defesa em grade</small></div>'+
-    '<div class="panel"><p class="hint">Vírus invadem o circuito pela direita. Você começa com poucas torres, escolhe até 6 para cada partida e libera uma torre nova a cada fase vencida. Cada fase tem três dificuldades. As moedas para a loja vêm principalmente do Modo Hardcore, e um pouco da primeira vitória em cada fase e dificuldade.</p><p class="stat">'+stat()+' · Moedas '+P.gold+'</p></div>'+
-    '<div class="btns"><button class="btn primary" data-a="lv">Modo História</button><button class="btn" data-a="ev">Modo Evento</button><button class="btn" data-a="hc">Modo Hardcore</button><button class="btn" data-a="mp">Multiplayer</button><button class="btn gold" data-a="shop">Loja</button></div><div class="btns"><button class="btn gold" data-a="save">Salvar progresso</button></div><p class="hint" id="saveMsg">'+saveMsg+'</p>'+
+    '<div class="hm"><div class="hm-l"><button class="btn primary" data-a="play">Jogar</button><button class="btn gold" data-a="shop">Loja</button><button class="btn gold" data-a="save">Salvar</button></div>'+
+    '<div class="hm-r"><canvas id="hmCv" aria-label="Minigunner atirando em movimento"></canvas></div></div>'+
+    '<p class="hint" id="saveMsg">'+saveMsg+'</p>'+
+    '<div class="panel"><p class="hint">Vírus invadem o circuito pela direita. Você começa com poucas torres, escolhe até 6 para cada partida e libera uma torre nova a cada fase vencida. As moedas para a loja vêm principalmente do Modo Hardcore, e um pouco da primeira vitória em cada fase e dificuldade.</p><p class="stat">'+stat()+' · Moedas '+P.gold+'</p></div>'+
     '<div class="panel"><details><summary>Backup e progresso</summary><p class="tip">Copie o código para guardar seu progresso em outro lugar. Cole um código para restaurar.</p>'+
     '<textarea id="bk" rows="3" spellcheck="false" aria-label="Código de backup"></textarea>'+
     '<div class="btns"><button class="btn" data-a="copy">Copiar código</button><button class="btn" data-a="imp">Carregar código</button><button class="btn" data-a="reset">'+(armReset?'Confirmar: apagar tudo':'Apagar progresso')+'</button></div><p class="hint" id="bkMsg">'+impMsg+'</p></details></div>';
   mEl.querySelector('#bk').value=code();
+  miniAnim();
+}
+function playScr(){
+  const IC={
+    lv:'<path d="M5 19a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM19 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM7.4 15.4 16.6 8.6M12 21h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    ev:'<path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+    hc:'<path d="M12 2.5c.8 3.8 5.5 5.6 5.5 10.7a5.5 5.5 0 0 1-11 0c0-2.2 1-3.4 2.2-4.6.1 1.9 1 2.8 2 3 .2-3.6-.8-6 1.3-9.1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+    mp:'<circle cx="8.5" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.5" cy="9.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2.5 20c.4-3.6 2.8-5.5 6-5.5s5.6 1.9 6 5.5M15 14.8c3-.3 5.9 1.2 6.5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'};
+  const cards=[
+    ['lv','Modo História','#4cc9f0','Fases em sequência: vença para liberar a próxima fase e uma torre nova.','Fases '+P.done.filter(x=>x>0).length+' de '+LEVELS.length],
+    ['ev','Modo Evento','#ffc857','Desafios especiais por tempo limitado, com regras diferentes.','Em breve'],
+    ['hc','Modo Hardcore','#ff6b6b','20 rodadas brutais com todos os vírus. Vença para ganhar moedas.','Vitória: +300 moedas'],
+    ['mp','Multiplayer','#80ed99','Crie uma sala e jogue em dupla com um amigo, com recompensas para os dois.','2 jogadores']];
+  mEl.innerHTML='<div class="brand">Jogar<small>Escolha o modo de jogo</small></div>'+
+    '<div class="pl-top"><div class="chip"><span class="coin"></span><b>'+P.gold+'</b>&nbsp;moedas</div><div class="chip">'+stat()+'</div></div>'+
+    '<div class="pl-grid">'+cards.map(c=>'<button type="button" class="pc" data-a="'+c[0]+'" style="--c:'+c[2]+'"><svg class="bg" viewBox="0 0 24 24" aria-hidden="true">'+IC[c[0]]+'</svg><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+IC[c[0]]+'</svg><b>'+c[1]+'</b><p>'+c[3]+'</p><span class="chip2">'+c[4]+'</span></button>').join('')+'</div>'+
+    '<div class="btns"><button class="btn" data-a="home">Voltar</button></div>';
+}
+let miniTok=0;
+function miniAnim(){
+  const cv=mEl.querySelector('#hmCv');if(!cv)return;
+  const tok=++miniTok,SZ=340,R=SZ/2,dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=SZ*dpr;cv.height=SZ*dpr;
+  const c=cv.getContext('2d');
+  let t=0,last=performance.now(),acc=0,n=0,spawn=.6,dust=0;const bl=[],en=[],fx=[];
+  const SCL=1.9;
+  function loop(now){
+    if(tok!==miniTok||!cv.isConnected||mEl.hidden||curMenu!=='home')return;
+    const dt=Math.min(.05,(now-last)/1000);last=now;t+=dt;
+    const mx=R-62+Math.sin(t*.9)*48,my=R+14+Math.abs(Math.sin(t*7))*-3,mv=Math.cos(t*.9);
+    acc+=dt;while(acc>.075){acc-=.075;bl.push({x:mx+40*SCL,y:R+14+([-8,0,8][n++%3])*SCL})}
+    spawn-=dt;if(spawn<=0){spawn=1.1+Math.random()*.9;const y=R+14,xe=R+Math.sqrt(R*R-(y-R)*(y-R))-26;en.push({x:xe,y,hp:14,fl:0,ph:Math.random()*6})}
+    dust-=dt;if(dust<=0&&Math.abs(mv)>.15){dust=.12;fx.push({x:mx-22*SCL*.5,y:R+14+24*SCL*.55,vx:-mv*20,vy:-12,l:.4,t:.4,r:4,col:'#8b93b8'})}
+    for(const b of bl){b.x+=560*dt;for(const e of en){if(e.hp>0&&Math.abs(b.x-e.x)<20&&Math.abs(b.y-e.y)<24){e.hp--;e.fl=.08;b.x=1e9;fx.push({x:e.x-14,y:b.y,vx:-60+Math.random()*120,vy:-60+Math.random()*120,l:.25,t:.25,r:2.5,col:'#ff5d8f'});break}}}
+    for(let i=bl.length-1;i>=0;i--){const b=bl[i];if(b.x>1e8||Math.hypot(b.x-R,b.y-R)>R-4)bl.splice(i,1)}
+    for(let i=en.length-1;i>=0;i--){const e=en[i];e.x-=26*dt;if(e.fl>0)e.fl-=dt;if(e.hp<=0){for(let k=0;k<12;k++){const a=Math.random()*6.283,v=40+Math.random()*100;fx.push({x:e.x,y:e.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:.5,t:.5,r:3,col:'#ff4d6d'})}en.splice(i,1)}else if(e.x<mx+40*SCL+14)en.splice(i,1)}
+    for(let i=fx.length-1;i>=0;i--){const f=fx[i];f.t-=dt;f.x+=f.vx*dt;f.y+=f.vy*dt;if(f.t<=0)fx.splice(i,1)}
+    // desenho
+    c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,SZ,SZ);
+    c.save();c.beginPath();c.arc(R,R,R-3,0,6.283);c.clip();
+    const gr=c.createRadialGradient(R,R,10,R,R,R);gr.addColorStop(0,'#1d2556');gr.addColorStop(1,'#0c0f22');c.fillStyle=gr;c.fillRect(0,0,SZ,SZ);
+    c.strokeStyle='#ffffff10';c.lineWidth=1;for(let x=(-t*14)%40;x<SZ;x+=40){c.beginPath();c.moveTo(x,0);c.lineTo(x,SZ);c.stroke()}for(let y=0;y<SZ;y+=40){c.beginPath();c.moveTo(0,y);c.lineTo(SZ,y);c.stroke()}
+    c.fillStyle='#00000040';c.beginPath();c.ellipse(mx,R+14+24*SCL*.62,22*SCL,5*SCL,0,0,6.283);c.fill();
+    for(const e of en){c.save();c.translate(e.x,e.y+Math.sin(t*6+e.ph)*1.5);c.scale(1.2,1.2);c.fillStyle=e.fl>0?'#ffffff':'#ff4d6d';rr(c,-18,-20,36,42,12);c.fill();c.fillStyle='#fff';for(const ex of[-8,3]){c.beginPath();c.arc(ex,-7,4.5,0,6.283);c.fill()}c.fillStyle='#1a0a14';for(const ex of[-8,3]){c.beginPath();c.arc(ex-1.2,-7,2.2,0,6.283);c.fill()}c.restore()}
+    c.save();c.translate(mx,my);c.scale(SCL,SCL);try{drawTower(c,'minigunner',{lvl:3,t,rec:Math.floor(t*32)%2,flash:0,hpf:1})}catch(err){}c.restore();
+    c.fillStyle='#fff3b0';c.beginPath();c.arc(mx+40*SCL+6,R+14,5+Math.random()*5,0,6.283);c.fill();
+    c.fillStyle='#ff5d8f';for(const b of bl){c.fillRect(b.x-9,b.y-2,18,4)}
+    for(const f of fx){c.globalAlpha=Math.max(0,f.t/f.l);c.fillStyle=f.col;c.beginPath();c.arc(f.x,f.y,f.r,0,6.283);c.fill()}c.globalAlpha=1;
+    c.restore();
+    c.strokeStyle='#4cc9f0';c.lineWidth=4;c.beginPath();c.arc(R,R,R-2,0,6.283);c.stroke();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
 }
 function lvScr(){
   mEl.innerHTML='<div class="brand">Modo História<small>Vença uma fase para liberar a próxima e uma torre nova</small></div><div class="lv-grid">'+
@@ -1341,8 +1424,8 @@ function mpScr(){applyEvos(true);
   mEl.querySelectorAll('.dk').forEach(b=>{const ic=b.querySelector('canvas').getContext('2d');ic.translate(44,44);drawTower(ic,b.dataset.k,{lvl:1,t:0,prog:.6})});
 }
 function menu(v){applyEvos(false);
-  hideOv();$('#game').hidden=true;mEl.hidden=false;curMenu=v;
-  if(v==='home')homeScr();else if(v==='lv')lvScr();else if(v==='ev')evScr();else if(v==='hc')hcScr();else if(v==='mp')mpScr();else if(v==='shop')shopScr();else{prepDeck();deckScr()}
+  hideOv();$('#game').hidden=true;mEl.hidden=false;curMenu=v;mEl.classList.toggle('wide',v==='home'||v==='play');
+  if(v==='home')homeScr();else if(v==='lv')lvScr();else if(v==='ev')evScr();else if(v==='hc')hcScr();else if(v==='mp')mpScr();else if(v==='play')playScr();else if(v==='shop')shopScr();else{prepDeck();deckScr()}
 }
 function go(){
   DECK=DECK.filter(towerOk);if(!DECK.length)return;
@@ -1358,7 +1441,8 @@ function go(){
 const setTxt=(id,t)=>{const el=mEl.querySelector(id);if(el)el.textContent=t};
 mEl.onclick=async e=>{
   const b=e.target.closest('button');if(!b||b.disabled)return;const a=b.dataset.a;
-  if(a==='mp'){armReset=false;HC=false;mpMsg='';menu('mp')}
+  if(a==='play'){armReset=false;HC=false;menu('play')}
+  else if(a==='mp'){armReset=false;HC=false;mpMsg='';menu('mp')}
   else if(a==='hc'){armReset=false;HC=false;menu('hc')}
   else if(a==='hcgo'){HC=true;menu('deck')}
   else if(a==='home'||a==='lv'||a==='ev'||a==='shop'){armReset=false;HC=false;mpLeave();if(a==='shop')shopMsg='';menu(a)}
