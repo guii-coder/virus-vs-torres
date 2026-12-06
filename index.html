@@ -117,6 +117,7 @@ textarea{width:100%;background:#0e1124;color:var(--fg);border:1px solid var(--li
   #game .top{grid-column:2;grid-row:1;flex-direction:column;align-items:stretch;gap:8px}
   #game .top .brand{font-size:18px}
   #game .chip{padding:6px 10px}
+.give[hidden]{display:none}.give{gap:6px}.give .btn{padding:3px 7px;font-size:12px}
   #game .top .wavebox{flex:none}
   #game .cards{grid-column:2;grid-row:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;gap:6px;padding:0}
   #game .card{width:auto;padding:9px 2px 6px}
@@ -151,6 +152,7 @@ textarea{width:100%;background:#0e1124;color:var(--fg);border:1px solid var(--li
   <div class="top">
     <div class="brand">CIRCUITO 9<small id="brandSub">Defesa em grade</small></div>
     <div class="chip" title="Créditos"><span class="coin"></span><span id="credits">150</span></div>
+    <div class="chip give" id="giveBox" hidden title="Enviar créditos ao amigo"><span style="font:600 11px var(--head);color:#9aa0c0">Amigo</span><span class="coin"></span><b id="friendCoins">0</b><button type="button" class="btn" data-give="25">+25</button><button type="button" class="btn" data-give="50">+50</button><button type="button" class="btn" data-give="100">+100</button></div>
     <div class="chip wavebox">
       <div class="row"><span id="waveTxt">Preparação</span><span id="waveSub"></span></div>
       <div class="bar"><i id="waveBar"></i></div>
@@ -192,7 +194,7 @@ textarea{width:100%;background:#0e1124;color:var(--fg);border:1px solid var(--li
 (()=>{
 'use strict';
 const $=s=>document.querySelector(s);
-const COLS=9,ROWS=5,CELL=80,X0=44,W=X0+COLS*CELL,H=ROWS*CELL;const MAXL=5;const ARQC=2;let xpDirty=false,HC=false,MP=false,GUEST=false,HOST=false,MPD2=[],NET=null,mpMsg='';let MAXW=10,LV=null,lvi=0,DECK=[];
+const COLS=9,ROWS=5,CELL=80,X0=44,W=X0+COLS*CELL,H=ROWS*CELL;const MAXL=5;const ARQC=2;let lastFc=-1,xpDirty=false,HC=false,MP=false,GUEST=false,HOST=false,MPD2=[],NET=null,mpMsg='';let MAXW=10,LV=null,lvi=0,DECK=[];
 const START=['gen','wall','gladiator','shooter'];
 const MODES={
   easy:{n:'Fácil',bit:1,d:.75,hp:.85,start:1.25,coin:1.15,sky:1.15,skyT:.9,sell:.5},
@@ -271,7 +273,8 @@ const PERKS={
 };
 
 const baseCost=k=>Math.round(TYPES[k].cost*(HC?1.2:1)/5)*5;
-const costOf=k=>Math.max(0,baseCost(k)-(S.pk.esp&&S.placed<3?50:0));
+const ownerG=t=>String(t.own||'').endsWith('#');
+const costOf=(k,pl)=>Math.max(0,baseCost(k)-(S.pk.esp&&(pl?S.placed2:S.placed)<3?50:0));
 const TIER={
   early:['Início de jogo','#80ed99','Baratas. Montam a economia e a primeira defesa.','Início'],
   mid:['Meio de jogo','#ffc857','Custo médio. Dão mais fogo e controle.','Meio'],
@@ -306,10 +309,10 @@ const rand=(a,b)=>a+Math.random()*(b-a);
 
 function reset(){
   applyEvos(MP);const pk={rico:P.eq.includes('rico'),esp:P.eq.includes('esp'),arq:P.eq.includes('arq')};
-  S={pk,placed:0,coins:(LV?Math.round(LV.c*M.start*(MP?1.5:1)/5)*5:150)+(pk.rico?100:0),time:0,grid:Array.from({length:ROWS},()=>Array(COLS).fill(null)),towers:[],enemies:[],projs:[],pickups:[],fx:[],texts:[],
+  S={pk,placed:0,coins:(LV?Math.round(LV.c*M.start/5)*5:150)+(pk.rico?100:0),time:0,grid:Array.from({length:ROWS},()=>Array(COLS).fill(null)),towers:[],enemies:[],projs:[],pickups:[],fx:[],texts:[],
     sw:Array.from({length:ROWS},()=>({x:X0-26,active:false,used:false})),
     wave:0,countdown:8,queue:[],sky:3,cards:{},state:'ready',selCard:null,sel:null,speed:1,hover:null,banner:'',bannerT:0};
-  S.evoN={};S.cd2={};ORDER.forEach(k=>{S.cards[k]=0;S.cd2[k]=0});S.decks=[DECK,MPD2];
+  S.coins2=S.coins;S.placed2=0;S.fcoins=S.coins;S.evoN={};S.cd2={};ORDER.forEach(k=>{S.cards[k]=0;S.cd2[k]=0});S.decks=[DECK,MPD2];
   $('#speedBtn').textContent='1x';
   lastInfo='';
 }
@@ -339,8 +342,8 @@ const upCost=t=>Math.round(baseCost(t.type)*[.7,1.2,1.7,3.2][t.lvl-1]*(1-djDisc(
 /* ---------- torres ---------- */
 function place(type,r,c,pl){
   const d=TYPES[type];
-  const lk=(GUEST||pl)?type+'#':type;if(limOf(d)<99&&(S.evoN[lk]||0)>=limOf(d))return false;const cost=costOf(type),cdm=pl?S.cd2:S.cards;if(S.grid[r][c]||S.coins<cost||cdm[type]>0)return false;if(GUEST){cdm[type]=d.cd;S.coins-=cost;NETsend({t:'place',k:type,r,c});return true}if(pl&&!(S.decks&&S.decks[1].includes(type)))return false;
-  S.coins-=cost;cdm[type]=d.cd;S.placed++;if(limOf(d)<99)S.evoN[lk]=(S.evoN[lk]||0)+1;
+  const lk=(GUEST||pl)?type+'#':type;if(limOf(d)<99&&(S.evoN[lk]||0)>=limOf(d))return false;const cost=costOf(type,pl),cdm=pl?S.cd2:S.cards,wal=GUEST?'coins':(pl?'coins2':'coins');if(S.grid[r][c]||S[wal]<cost||cdm[type]>0)return false;if(GUEST){cdm[type]=d.cd;S.coins-=cost;NETsend({t:'place',k:type,r,c});return true}if(pl&&!(S.decks&&S.decks[1].includes(type)))return false;
+  S[wal]-=cost;cdm[type]=d.cd;if(pl)S.placed2++;else S.placed++;if(limOf(d)<99)S.evoN[lk]=(S.evoN[lk]||0)+1;
   const t={type,r,c,own:lk,lvl:1,mode:'dmg',hp:d.hp,cd:.4,prog:type==='gen'?3:0,flash:0,rec:0,spent:cost};
   S.grid[r][c]=t;S.towers.push(t);
   S.fx.push({k:'ring',x:cxp(c),y:cyp(r),r:10,max:44,life:.35,t:.35,col:d.col});
@@ -356,18 +359,18 @@ function removeTower(t){if(!t.sold&&TYPES[t.type].blast)rowBlast(t);
   if(S.sel===t)S.sel=null;
   burst(cxp(t.c),cyp(t.r),TYPES[t.type].col,10);
 }
-function djSet(t,m){
-  if(!t||t.type!=='dj'||!DJM[m]||!djOn(t,m))return;
+function djSet(t,m,pl){
+  if(!t||t.type!=='dj'||!DJM[m]||!djOn(t,m))return;if(GUEST?!ownerG(t):(pl?!ownerG(t):ownerG(t)))return;
   if(GUEST){NETsend({t:'mode',r:t.r,c:t.c,m});t.mode=m;return}
   t.mode=m;
 }
-function upgrade(t){
-  if(!t||t.lvl>=MAXL)return;const c=upCost(t);if(S.coins<c)return;if(GUEST){NETsend({t:'up',r:t.r,c:t.c});return}
-  S.coins-=c;t.spent+=c;t.lvl++;t.hp=stats(t).maxHp;
+function upgrade(t,pl){
+  if(!t||t.lvl>=MAXL)return;if(GUEST?!ownerG(t):(pl?!ownerG(t):ownerG(t)))return;const wal=GUEST?'coins':(pl?'coins2':'coins');const c=upCost(t);if(S[wal]<c)return;if(GUEST){NETsend({t:'up',r:t.r,c:t.c});return}
+  S[wal]-=c;t.spent+=c;t.lvl++;t.hp=stats(t).maxHp;
   S.fx.push({k:'ring',x:cxp(t.c),y:cyp(t.r),r:10,max:50,life:.4,t:.4,col:'#ffffff'});
 }
-function sell(t){
-  if(!t)return;if(GUEST){NETsend({t:'sell',r:t.r,c:t.c});S.sel=null;return}t.sold=true;if(t.own&&S.evoN[t.own]>0)S.evoN[t.own]--;S.coins+=Math.floor(t.spent*M.sell);
+function sell(t,pl){
+  if(!t)return;if(GUEST?!ownerG(t):(pl?!ownerG(t):ownerG(t)))return;if(GUEST){NETsend({t:'sell',r:t.r,c:t.c});S.sel=null;return}t.sold=true;if(t.own&&S.evoN[t.own]>0)S.evoN[t.own]--;S[ownerG(t)?'coins2':'coins']+=Math.floor(t.spent*M.sell);
   S.texts.push({x:cxp(t.c),y:cyp(t.r),t:1,s:'+'+Math.floor(t.spent*M.sell),col:'#ffc857'});
   removeTower(t);
 }
@@ -514,7 +517,7 @@ function update(dt){
     if(t.stun>0){t.stun-=dt;continue}
     if(t.type==='gen'){
       t.prog+=dt;
-      if(t.prog>=st.interval){t.prog=0;const v=Math.round(st.yield);if(t.lvl>=MAXL){S.coins+=v;S.texts.push({x:cxp(t.c),y:cyp(t.r)-10,t:1,s:'+'+v,col:'#ffc857'})}else S.pickups.push({x:cxp(t.c),y:cyp(t.r),by:cyp(t.r),val:v,life:10,age:0,pop:0})}
+      if(t.prog>=st.interval){t.prog=0;const v=Math.round(st.yield);if(t.lvl>=MAXL){S[ownerG(t)?'coins2':'coins']+=v;S.texts.push({x:cxp(t.c),y:cyp(t.r)-10,t:1,s:'+'+v,col:'#ffc857'})}else S.pickups.push({x:cxp(t.c),y:cyp(t.r),by:cyp(t.r),val:v,g:ownerG(t)?1:0,life:10,age:0,pop:0})}
       continue;
     }
     if(!d.dmg)continue;
@@ -541,7 +544,7 @@ function update(dt){
       const sp=EN[tgt.type].spd*CELL*(HC?.8:1)*(S.time<tgt.slowUntil?1-tgt.slowF:1);
       S.projs.push({kind:'shell',x:tx,y,x0:tx,y0:y,tx:Math.max(X0+10,tgt.x-sp*.75),ty:cyp(tgt.r),age:0,fl:.75,dmg:st.dmg,r1:d.gold?90:62});
     }else{
-      if(d.evo)gainXp(t.type,.08);t.n=(t.n||0)+1;const cr=d.crit&&t.n%d.crit===0;S.projs.push({kind:'bullet',x:tx+30,y,r:t.r,vx:560,dmg:st.dmg*(cr?3:1),bounty:st.bounty,slow:d.slow||0,pierce:!!d.pierce,see,maxX:tx+rangePx+30,hit:new Set(),col:d.col,big:cr||(d.base||t.type)==='rail',small:t.type==='gatling'||t.type==='minigunner'});
+      if(d.evo)gainXp(t.type,.08);t.n=(t.n||0)+1;const cr=d.crit&&t.n%d.crit===0;S.projs.push({kind:'bullet',x:tx+30,y,r:t.r,vx:560,dmg:st.dmg*(cr?3:1),bounty:st.bounty,og:ownerG(t),slow:d.slow||0,pierce:!!d.pierce,see,maxX:tx+rangePx+30,hit:new Set(),col:d.col,big:cr||(d.base||t.type)==='rail',small:t.type==='gatling'||t.type==='minigunner'});
     }
   }
 
@@ -554,7 +557,7 @@ function update(dt){
         if(e.r!==p.r||p.hit.has(e)||e.hp<=0||(EN[e.type].hidden&&!p.see))continue;
         if(Math.abs(e.x-p.x)<18*(EN[e.type].sz||1)+6){
           damage(e,p.dmg,p.slow);p.hit.add(e);
-          if(p.bounty){S.coins+=p.bounty;S.texts.push({x:e.x,y:cyp(e.r)-24,t:.9,s:'+'+p.bounty,col:'#ffc857'})}
+          if(p.bounty){S[p.og?'coins2':'coins']+=p.bounty;S.texts.push({x:e.x,y:cyp(e.r)-24,t:.9,s:'+'+p.bounty,col:'#ffc857'})}
           S.fx.push({k:'p',x:p.x,y:p.y,vx:rand(-30,30),vy:rand(-40,40),life:.25,t:.25,col:p.col,r:3});
           if(!p.pierce){p.dead=true;break}
         }
@@ -926,10 +929,10 @@ function pickCard(k){
 }
 function pos(ev){const r=cv.getBoundingClientRect();return{x:(ev.clientX-r.left)*W/r.width,y:(ev.clientY-r.top)*H/r.height}}
 function cellAt(p){const c=Math.floor((p.x-X0)/CELL),r=Math.floor(p.y/CELL);return(c>=0&&c<COLS&&r>=0&&r<ROWS)?{r,c}:null}
-function collect(px,py,rad){if(GUEST){let hit=false;S.pickups=S.pickups.filter(p=>{if(Math.hypot(p.x-px,p.y-py)<rad){hit=true;S.texts.push({x:p.x,y:p.y-10,t:1,s:'+'+p.val,col:'#ffc857'});return false}return true});if(hit)NETsend({t:'collect',x:px,y:py,rad:rad+8});return hit}
+function collect(px,py,rad,pl){if(GUEST){let hit=false;S.pickups=S.pickups.filter(p=>{if(Math.hypot(p.x-px,p.y-py)<rad){hit=true;S.texts.push({x:p.x,y:p.y-10,t:1,s:'+'+p.val,col:'#ffc857'});return false}return true});if(hit)NETsend({t:'collect',x:px,y:py,rad:rad+8});return hit}
   let got=false;
   S.pickups=S.pickups.filter(p=>{
-    if(Math.hypot(p.x-px,p.y-py)<rad){S.coins+=p.val;S.texts.push({x:p.x,y:p.y-10,t:1,s:'+'+p.val,col:'#ffc857'});got=true;return false}
+    if(Math.hypot(p.x-px,p.y-py)<rad){S[p.sky?(pl?'coins2':'coins'):(p.g?'coins2':'coins')]+=p.val;S.texts.push({x:p.x,y:p.y-10,t:1,s:'+'+p.val,col:'#ffc857'});got=true;return false}
     return true;
   });
   return got;
@@ -992,11 +995,12 @@ function statText(t){
 function renderInfo(){
   let h;
   if(S.sel&&S.grid[S.sel.r][S.sel.c]===S.sel){
-    const t=S.sel,d=TYPES[t.type],uc=upCost(t);
+    const t=S.sel,d=TYPES[t.type],uc=upCost(t),mineT=MP?(GUEST?ownerG(t):!ownerG(t)):true;
     h='<div class="ph"><b style="color:'+d.col+'">'+d.name+'</b><span class="lv">Nível '+t.lvl+' de '+MAXL+'</span><span class="hp" id="infoHp"></span></div>'+
       '<p class="stats">'+statText(t)+'</p><div class="btns">'+
       (t.lvl<MAXL?'<button class="btn" data-act="up"'+(S.coins<uc?' disabled':'')+'>'+(t.lvl===MAXL-1?'Melhoria final · ':'Melhorar · ')+uc+'</button>':'<button class="btn" disabled>Nível máximo</button>')+
       (t.type==='dj'&&t.lvl>=2?DJK.filter(k=>djOn(t,k)).map(k=>'<button class="btn" data-act="mode" data-m="'+k+'" style="'+((t.mode||'dmg')===k?'border-color:'+DJM[k].col+';color:'+DJM[k].col:'')+'">'+DJM[k].n+'</button>').join(''):'')+'<button class="btn" data-act="sell">Vender · +'+Math.floor(t.spent*M.sell)+'</button></div>';
+    if(!mineT)h=h.replace(/<div class="btns">[\s\S]*<\/div>$/,'<p class="hint">Torre do amigo: só ele pode melhorar ou vender.</p>');
   }else if(S.selCard){
     const d=TYPES[S.selCard];
     h='<div class="ph"><b style="color:'+d.col+'">'+d.name+'</b><span class="lv">'+CAT[d.k][0]+' · '+costOf(S.selCard)+' créditos</span></div><p class="stats">'+d.desc+'</p><p class="hint">Clique em uma casa livre para posicionar. Segure Shift para colocar várias. Esc cancela.</p>';
@@ -1009,6 +1013,7 @@ function renderInfo(){
 let infoAcc=0;
 function hud(dt){
   if(S.coins!==lastCoins){$('#credits').textContent=S.coins;lastCoins=S.coins}
+  if(MP){const fc=Math.floor((GUEST?S.fcoins:S.coins2)||0);if(fc!==lastFc){$('#friendCoins').textContent=fc;lastFc=fc}}
   for(const k of DECK){
     const R=cardRefs[k],d=TYPES[k];if(!R)continue;
     const cc=costOf(k),left=limOf(d)<99?limOf(d)-(S.evoN[GUEST?k+'#':k]||0):null,off=S.coins<cc||S.cards[k]>0||(left!==null&&left<=0),sel=S.selCard===k,h=Math.round(S.cards[k]/d.cd*100);
@@ -1222,17 +1227,18 @@ function hostData(raw){
   if(!MP||!S||S.state!=='play')return;
   const ok=Number.isInteger(m.r)&&Number.isInteger(m.c)&&m.r>=0&&m.r<ROWS&&m.c>=0&&m.c<COLS;
   if(m.t==='place'){if(ok&&TYPES[m.k])place(m.k,m.r,m.c,1)}
-  else if(m.t==='up'){if(ok)upgrade(S.grid[m.r][m.c])}
-  else if(m.t==='sell'){if(ok)sell(S.grid[m.r][m.c])}
-  else if(m.t==='mode'){if(ok)djSet(S.grid[m.r][m.c],m.m)}
-  else if(m.t==='collect'){if(isFinite(m.x)&&isFinite(m.y))collect(m.x,m.y,Math.min(60,+m.rad||30))}
+  else if(m.t==='up'){if(ok)upgrade(S.grid[m.r][m.c],1)}
+  else if(m.t==='sell'){if(ok)sell(S.grid[m.r][m.c],1)}
+  else if(m.t==='mode'){if(ok)djSet(S.grid[m.r][m.c],m.m,1)}
+  else if(m.t==='collect'){if(isFinite(m.x)&&isFinite(m.y))collect(m.x,m.y,Math.min(60,+m.rad||30),1)}
+  else if(m.t==='give'){const a=[25,50,100].includes(m.a)?m.a:0;if(a&&S.coins2>=a){S.coins2-=a;S.coins+=a;giveFx(a)}}
 }
 function snapshot(){
-  return {t:'s',co:S.coins,wv:S.wave,cd:S.countdown,st:S.state,c2:S.cd2,pk:S.pk,pl:S.placed,eo:S.evoN,bn:S.banner,bt:S.bannerT,
+  return {t:'s',co:S.coins2,fc:S.coins,wv:S.wave,cd:S.countdown,st:S.state,c2:S.cd2,pk:S.pk,pl:S.placed2,eo:S.evoN,bn:S.banner,bt:S.bannerT,
     tw:S.towers.map(t=>[t.type,t.r,t.c,t.lvl,t.hp,t.prog,t.flash>0?1:0,t.rec,t.stun>0?1:0,t.spent,t.mode||'dmg']),
     en:S.enemies.map(e=>[e.type,e.r,e.x,e.hp,e.maxhp,e.eating?1:0,e.ph,e.hop>0?e.hop:0,e.phase||1,e.bars||0,Math.max(0,e.slowUntil-S.time),e.flash>0?1:0]),
     pr:S.projs.map(p=>p.kind==='bullet'?[0,p.x,p.y,p.col,p.big?1:0,p.small?1:0]:[1,p.x,p.y,p.y0,p.ty,p.age,p.fl]),
-    pu:S.pickups.map(p=>[p.x,p.y,p.val,p.life,p.age]),
+    pu:S.pickups.map(p=>[p.x,p.y,p.val,p.life,p.age,p.sky?1:0,p.g||0]),
     sw:S.sw.map(w=>[w.x,w.active?1:0,w.used?1:0]),
     fx:S.fx.slice(-60),tx:S.texts.slice(-20)};
 }
@@ -1243,13 +1249,13 @@ function netTick(dt){
 }
 function applySnap(m){
   const sp=S.sel?[S.sel.r,S.sel.c]:null;
-  S.coins=m.co;S.wave=m.wv;S.countdown=m.cd;S.state=m.st;S.cards=m.c2;S.pk=m.pk;S.placed=m.pl;S.evoN=m.eo||{};S.banner=m.bn;S.bannerT=m.bt;
+  S.coins=m.co;S.fcoins=m.fc;S.wave=m.wv;S.countdown=m.cd;S.state=m.st;S.cards=m.c2;S.pk=m.pk;S.placed=m.pl;S.evoN=m.eo||{};S.banner=m.bn;S.bannerT=m.bt;
   S.grid=Array.from({length:ROWS},()=>Array(COLS).fill(null));
   S.towers=m.tw.map(a=>{const t={type:a[0],r:a[1],c:a[2],lvl:a[3],hp:a[4],prog:a[5],flash:a[6]?.1:0,rec:a[7],stun:a[8]?1:0,spent:a[9],mode:a[10]};S.grid[t.r][t.c]=t;return t});
   S.sel=sp?(S.grid[sp[0]][sp[1]]||null):null;
   S.enemies=m.en.map(a=>({type:a[0],r:a[1],x:a[2],hp:a[3],maxhp:a[4],eating:!!a[5],ph:a[6],hop:a[7],phase:a[8],bars:a[9],slowUntil:S.time+a[10],slowF:.5,flash:a[11]?.1:0}));
   S.projs=m.pr.map(a=>a[0]===0?{kind:'bullet',x:a[1],y:a[2],col:a[3],big:!!a[4],small:!!a[5]}:{kind:'shell',x:a[1],y:a[2],y0:a[3],ty:a[4],age:a[5],fl:a[6]});
-  S.pickups=m.pu.map(a=>({x:a[0],y:a[1],val:a[2],life:a[3],age:a[4]}));
+  S.pickups=m.pu.map(a=>({x:a[0],y:a[1],val:a[2],life:a[3],age:a[4],sky:!!a[5],g:a[6]}));
   S.sw=m.sw.map(a=>({x:a[0],active:!!a[1],used:!!a[2]}));
   S.fx=m.fx||[];S.texts=m.tx||[];
 }
@@ -1270,7 +1276,7 @@ function gStart(l,m,hc){
   DECK.sort((a,b)=>ORDER.indexOf(a)-ORDER.indexOf(b));
   mEl.hidden=true;$('#game').hidden=false;
   $('#brandSub').textContent=HC?'Duo · Modo Hardcore':'Duo · Fase '+(lvi+1)+' · '+M.n;
-  reset();S.state='ready';buildCards();guide();
+  reset();S.state='ready';buildCards();guide();$('#giveBox').hidden=false;lastFc=-1;
   $('#speedBtn').hidden=true;$('#pauseBtn').hidden=false;$('#pauseBtn').textContent='Sair';
   try{const o=screen.orientation;if(o&&o.lock)o.lock('landscape').catch(()=>{})}catch(err){}
 }
@@ -1294,7 +1300,7 @@ function deckGrid(act){
 function mpScr(){applyEvos(true);
   if(!NET){
     mEl.innerHTML='<div class="brand">Multiplayer<small>Jogue em dupla pela internet</small></div>'+
-      '<div class="panel"><p class="hint">Um jogador cria a sala e passa o código ao amigo, que entra com ele. Vocês jogam a mesma partida: cada um coloca torres onde quiser, com créditos compartilhados e as próprias cartas. Em dupla, os vírus vêm em maior número e mais fortes. Em dupla você também ganha moedas: o dobro da recompensa das fases na primeira vitória de cada fase e dificuldade, e as mesmas moedas do Hardcore no modo Hardcore. Partidas em dupla não liberam torres nem fases.</p></div>'+
+      '<div class="panel"><p class="hint">Um jogador cria a sala e passa o código ao amigo, que entra com ele. Vocês jogam a mesma partida: cada um coloca torres onde quiser, com créditos compartilhados e as próprias cartas. Em dupla, os vírus vêm em maior número e mais fortes. Cada um joga com os próprios créditos e pode enviar créditos ao amigo durante a partida. Em dupla você também ganha moedas: o dobro da recompensa das fases na primeira vitória de cada fase e dificuldade, e as mesmas moedas do Hardcore no modo Hardcore. Partidas em dupla não liberam torres nem fases.</p></div>'+
       '<div class="btns"><button class="btn primary" data-a="mcreate">Criar sala</button></div>'+
       '<div class="btns"><input id="mjc" maxlength="5" placeholder="CÓDIGO" aria-label="Código da sala" autocomplete="off" style="background:#0e1124;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:600 16px var(--head);letter-spacing:.2em;text-transform:uppercase;width:150px"><button class="btn" data-a="mjoin">Entrar na sala</button></div>'+
       '<p class="hint">'+mpMsg+'</p><div class="btns"><button class="btn" data-a="home">Voltar</button></div>';
@@ -1332,7 +1338,7 @@ function go(){
   M=HC?HCM:MODES[mode];LV=HC?HCLV:LEVELS[lvi];MAXW=LV.w;lastCoins=-1;
   mEl.hidden=true;$('#game').hidden=false;
   $('#brandSub').textContent=(MP?'Duo · ':'')+(HC?'Modo Hardcore':'Fase '+(lvi+1)+' · '+M.n);
-  reset();buildCards();guide();$('#speedBtn').hidden=false;$('#pauseBtn').hidden=false;$('#pauseBtn').textContent='Pausar';if(MP&&HOST)NETsend({t:'start',lvi,mode,hc:HC?1:0});
+  reset();buildCards();guide();$('#giveBox').hidden=!MP;lastFc=-1;$('#speedBtn').hidden=false;$('#pauseBtn').hidden=false;$('#pauseBtn').textContent='Pausar';if(MP&&HOST)NETsend({t:'start',lvi,mode,hc:HC?1:0});
   try{const o=screen.orientation;if(o&&o.lock)o.lock('landscape').catch(()=>{})}catch(err){}
   showOv(HC?'Modo Hardcore':'Fase '+(lvi+1)+': '+LV.n+' ('+M.n+')',LV.t+' '+LV.w+' ondas.'+(LV.e?' Novo vírus: '+EN[LV.e].n+', '+EN[LV.e].d:''),'Começar',()=>{S.state='play';hideOv()},true);
 }
@@ -1379,6 +1385,13 @@ mEl.onclick=async e=>{
     else{armReset=false;P=norm(null);mode='medium';saveMsg=await saveAll();impMsg='';menu('home')}
   }
 };
+function giveFx(a){S.texts.push({x:W/2,y:70,t:1.6,s:'Presente: '+a+' créditos',col:'#80ed99'})}
+function give(a){
+  if(!MP||!S||S.state!=='play'||S.coins<a)return;
+  if(GUEST){S.coins-=a;NETsend({t:'give',a});return}
+  S.coins-=a;S.coins2+=a;giveFx(a);
+}
+$('#giveBox').addEventListener('click',e=>{const b=e.target.closest('[data-give]');if(b)give(+b.dataset.give)});
 $('#ovM').onclick=()=>{mpLeave();S.state='ready';menu('home')};
 reset();menu('home');
 requestAnimationFrame(frame);
