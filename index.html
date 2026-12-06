@@ -266,7 +266,7 @@ function canSee(t){
 const SHOPT={};
 const GOLDT=['gGladiator','gSheriff','gWall','gRail','gCannon'];
 const BOX=1500;
-const FW={easy:10,medium:25,hard:50};
+const FW={easy:20,medium:50,hard:100};
 const PERKS={
   esp:{n:'Especialista',p:600,col:'#80ed99',d:'As 3 primeiras torres colocadas em cada partida custam 50 créditos a menos.'},
   rico:{n:'Rico',p:1500,col:'#ffc857',d:'Comece cada partida com 100 créditos a mais. Geradores no nível 3 produzem 10 créditos a mais por ciclo.'},
@@ -388,7 +388,7 @@ function spawn(type,r,x0){
 }
 function buildWave(n){
   const avail=Object.keys(EN).filter(k=>k!=='boss'&&!EN[k].nowave&&!(HC&&k==='ghost'&&n<=8)&&(HC||(EN[k].intro||1)<=lvi+1)&&(MW[k]||1)<=n);
-  let budget=(3+n*2.7)*LV.d*M.d*.9*(HC&&n>=15?2.2+(n-15)*.3:1)*(MP?1.7:1)*(1+.07*Math.max(0,n-10));const list=[];
+  let budget=(3+n*2.7)*LV.d*M.d*.9*(HC&&n>=15?2.2+(n-15)*.3:1)*(MP?1.7:1)*(1+.07*Math.max(0,n-10))*(n<=3?.6:1);const list=[];
   while(budget>0){
     const pool=avail.filter(k=>EN[k].cost<=budget+1.5);
     const ws=pool.map(k=>1/Math.pow(EN[k].cost,.7));
@@ -474,7 +474,7 @@ const HCM={...MODES.hard,n:'Hardcore',d:1,hp:1,start:1};
 const HCLV={n:'Hardcore',t:'Todos os vírus, mais lentos e mais fortes. A partir da rodada 15, a invasão é gigantesca.',w:20,c:150,d:1.9,o:99,sw:[8,12,16,20],b:3,bw:[10,15]};
 function mpReward(l,m){
   const bit=MODES[m]?MODES[m].bit:0;if(!bit||((P.mp[l]|0)&bit))return 0;
-  const r=FW[m]*2;P.mp[l]=(P.mp[l]|0)|bit;P.gold+=r;saveAll();return r;
+  const r=FW[m];P.mp[l]=(P.mp[l]|0)|bit;P.gold+=r;saveAll();return r;
 }
 function mpUnlock(l,m){
   const bit=MODES[m]?MODES[m].bit:0;if(!bit||!LEVELS[l])return '';
@@ -1329,7 +1329,7 @@ function mpScr(){applyEvos(true);
       '<h3 class="tg">Fase<span>Só as fases que vocês dois liberaram, mais a próxima de cada um</span></h3><div class="lv-grid">'+
       LEVELS.map((l,i)=>lvOk(i)?'<button type="button" class="btn lvb" data-a="mlv" data-i="'+i+'"'+(mpGOk(i)?'':' disabled')+' style="'+(cfg.lvi===i?'border-color:var(--cyan);background:var(--panel2)':'')+'"><b>Fase '+(i+1)+'</b><span>'+l.n+'</span><small>'+(mpGOk(i)?l.w+' ondas':'Seu amigo ainda não liberou')+'</small></button>':'').join('')+'</div>'+
       '<h3 class="tg">Dificuldade</h3><div class="seg">'+MODE_KEYS.map(k=>'<button type="button" class="seg-b '+k+(cfg.mode===k?' on':'')+'" data-a="mmode" data-m="'+k+'">'+MODES[k].n+'</button>').join('')+'</div>')+
-      perkRow()+'<p class="hint">Os perks equipados pelo anfitrião valem para os dois.'+(cfg.hc?'':' Primeira vitória em dupla nesta fase e dificuldade: +'+FW[cfg.mode]*2+' moedas para cada um.')+'</p>';
+      perkRow()+'<p class="hint">Os perks equipados pelo anfitrião valem para os dois.'+(cfg.hc?'':' Primeira vitória em dupla nesta fase e dificuldade: +'+FW[cfg.mode]+' moedas para cada um.')+'</p>';
   }else{
     h+='<div class="panel"><p class="hint">'+(NET.connected?'Conectado à sala. O anfitrião escolhe o modo: <b>'+(cfg.hc?'Hardcore':'Fase '+(cfg.lvi+1)+' · '+LEVELS[cfg.lvi].n+' ('+MODES[cfg.mode].n+')')+'</b>.':(mpMsg||'Conectando...'))+'</p></div>';
   }
